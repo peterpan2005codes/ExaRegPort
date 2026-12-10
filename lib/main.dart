@@ -1,38 +1,51 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+
 import 'firebase_options.dart';
 import 'services/auth_service.dart';
 import 'screens/loginpage.dart';
 import 'screens/adminpage.dart';
 import 'screens/studentpage.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+
+  try {
+    // Initialize Firebase before running the application.
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+  } catch (e, stackTrace) {
+    debugPrint('Firebase initialization error: $e');
+    debugPrintStack(stackTrace: stackTrace);
+
+    rethrow;
+  }
+
   runApp(const ExamPortalApp());
 }
 
 class ExamPortalApp extends StatelessWidget {
   const ExamPortalApp({super.key});
-
   static const Color background = Color(0xFF0B1020);
   static const Color surface = Colors.black;
   static const Color primary = Color.fromARGB(255, 0, 140, 255);
-
+  static const Color secondary = Color(0xFF43D9C5);
+  static const Color error = Color(0xFFFF6B7A);
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Exam Registration Portal',
+      title: 'ExaRegPort',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         brightness: Brightness.dark,
         scaffoldBackgroundColor: background,
         colorScheme: const ColorScheme.dark(
           primary: primary,
-          secondary: Color(0xFF43D9C5),
+          secondary: secondary,
           surface: surface,
-          error: Color(0xFFFF6B7A),
+          error: error,
         ),
         cardColor: surface,
         dividerColor: Colors.white12,
@@ -62,37 +75,50 @@ class ExamPortalApp extends StatelessWidget {
         ),
         useMaterial3: true,
       ),
-
       home: StreamBuilder<User?>(
         stream: AuthService.instance.authStateChanges,
         builder: (context, snapshot) {
+          // Authentication loading state.
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Scaffold(
               body: Center(child: CircularProgressIndicator()),
             );
           }
 
+          // Handle authentication stream errors.
+          if (snapshot.hasError) {
+            debugPrint('Authentication stream error: ${snapshot.error}');
+
+            return const LoginPage();
+          }
+
           final user = snapshot.data;
 
+          // User is not authenticated.
           if (user == null) {
             return const LoginPage();
           }
 
+          // Verify whether the authenticated user is an admin.
           return FutureBuilder<bool>(
             future: AuthService.instance.isAdmin(user),
             builder: (context, adminSnapshot) {
+              // Admin verification loading state.
               if (adminSnapshot.connectionState == ConnectionState.waiting) {
                 return const Scaffold(
                   body: Center(child: CircularProgressIndicator()),
                 );
               }
 
+              // Admin verification error / network failure.
               if (adminSnapshot.hasError) {
+                debugPrint('Admin verification error: ${adminSnapshot.error}');
+
                 return Scaffold(
                   extendBodyBehindAppBar: true,
                   extendBody: true,
                   body: Container(
-                    decoration: BoxDecoration(
+                    decoration: const BoxDecoration(
                       image: DecorationImage(
                         fit: BoxFit.cover,
                         image: AssetImage('assets/images/background.png'),
@@ -102,7 +128,7 @@ class ExamPortalApp extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        Center(
+                        const Center(
                           child: Icon(
                             Icons.wifi_off,
                             color: Color.fromARGB(255, 0, 140, 255),
@@ -123,10 +149,14 @@ class ExamPortalApp extends StatelessWidget {
                 );
               }
 
-              if (adminSnapshot.data == true) {
+              // Admin verification completed.
+              final isAdmin = adminSnapshot.data;
+
+              if (isAdmin == true) {
                 return const AdminPage();
               }
 
+              // Preserve the existing student navigation.
               return const StudentPage();
             },
           );
